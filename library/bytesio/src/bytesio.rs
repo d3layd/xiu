@@ -1,3 +1,4 @@
+use std::convert::TryFrom;
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -9,6 +10,10 @@ use futures::SinkExt;
 use futures::StreamExt;
 use tokio::net::TcpStream;
 use tokio::net::UdpSocket;
+use tokio_rustls::client::TlsStream;
+use tokio_rustls::rustls::pki_types::ServerName;
+use tokio_rustls::rustls::{ClientConfig, RootCertStore};
+use tokio_rustls::TlsConnector;
 use tokio_util::codec::BytesCodec;
 use tokio_util::codec::Framed;
 
@@ -178,6 +183,74 @@ impl TcpIO {
 
 #[async_trait]
 impl TNetIO for TcpIO {
+    fn get_net_type(&self) -> NetType {
+        NetType::TCP
+    }
+
+    async fn write(&mut self, bytes: Bytes) -> Result<(), BytesIOError> {
+        self.stream.send(bytes).await?;
+
+        Ok(())
+    }
+
+    async fn read_timeout(&mut self, duration: Duration) -> Result<BytesMut, BytesIOError> {
+        match tokio::time::timeout(duration, self.read()).await {
+            Ok(data) => data,
+            Err(err) => Err(BytesIOError {
+                value: BytesIOErrorValue::TimeoutError(err),
+            }),
+        }
+    }
+
+    async fn read(&mut self) -> Result<BytesMut, BytesIOError> {
+        let message = self.stream.next().await;
+
+        match message {
+            Some(data) => match data {
+                Ok(bytes) => Ok(bytes),
+                Err(err) => Err(BytesIOError {
+                    value: BytesIOErrorValue::IOError(err),
+                }),
+            },
+            None => Err(BytesIOError {
+                value: BytesIOErrorValue::NoneReturn,
+            }),
+        }
+    }
+}
+
+pub struct TlsIO {
+    stream: Framed<TlsStream<TcpStream>, BytesCodec>,
+}
+
+impl TlsIO {
+    //wrap an already connected TcpStream in a client side TLS session,
+    //verifying the server certificate against the webpki root store.
+    pub async fn connect(domain: &str, stream: TcpStream) -> Result<Self, BytesIOError> {
+        let root_store = RootCertStore {
+            roots: webpki_roots::TLS_SERVER_ROOTS.iter().cloned().collect(),
+        };
+        let config = ClientConfig::builder()
+            .with_root_certificates(root_store)
+            .with_no_client_auth();
+        let connector = TlsConnector::from(std::sync::Arc::new(config));
+
+        let server_name = ServerName::try_from(domain.to_string()).map_err(|_| BytesIOError {
+            value: BytesIOErrorValue::IOError(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("invalid tls server name: {domain}"),
+            )),
+        })?;
+        let tls_stream = connector.connect(server_name, stream).await?;
+
+        Ok(Self {
+            stream: Framed::new(tls_stream, BytesCodec::new()),
+        })
+    }
+}
+
+#[async_trait]
+impl TNetIO for TlsIO {
     fn get_net_type(&self) -> NetType {
         NetType::TCP
     }

@@ -1,0 +1,65 @@
+# xiu multistream relay configuration (template)
+#
+# Copy this file to multistream.toml (gitignored) and fill in your stream keys.
+#
+# OBS settings:
+#   Settings -> Stream -> Service: Custom
+#   Server:     rtmp://127.0.0.1:1935/live
+#   Stream Key: obs   (any name works; push targets override it per platform)
+
+##########################
+#   RTMP configurations  #
+##########################
+[rtmp]
+enabled = true
+port = 1935
+# cache one gop so push targets get a keyframe immediately on connect
+gop_num = 1
+
+# --- Twitch ---
+[[rtmp.push]]
+enabled = true
+address = "live.twitch.tv"
+port = 1935
+app_name = "app"
+# Twitch stream key: https://dashboard.twitch.tv/settings/stream
+stream_name = "live_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+
+# --- YouTube ---
+[[rtmp.push]]
+enabled = true
+address = "a.rtmp.youtube.com"
+port = 1935
+app_name = "live2"
+# YouTube stream key: https://studio.youtube.com -> Go Live -> Stream settings
+stream_name = "xxxx-xxxx-xxxx-xxxx-xxxx"
+
+# --- Facebook Live (rtmps) ---
+[[rtmp.push]]
+enabled = true
+address = "live-api-s.facebook.com"
+port = 443
+tls = true
+app_name = "rtmp"
+# Facebook persistent stream key: https://www.facebook.com/live/producer
+stream_name = "FB-XXXXXXXXXXXXXXXX-X-XxXxXxXxXxXxXxXx"
+
+# --- X (Twitter) via Media Studio Producer ---
+[[rtmp.push]]
+enabled = true
+# use the regional ingest shown in Media Studio (e.g. va.pscp.tv, ca.pscp.tv)
+address = "ca.pscp.tv"
+port = 80
+app_name = "x"
+# X stream key: https://studio.twitter.com -> Producer -> your broadcast source
+stream_name = "xxxxxxxxxxxxxxxx"
+
+[authsecret]
+key = ""
+password = ""
+
+##########################
+#   LOG configurations   #
+##########################
+[log]
+level = "info"

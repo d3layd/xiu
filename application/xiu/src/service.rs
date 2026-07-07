@@ -141,6 +141,9 @@ impl Service {
 
                     let mut push_client = PushClient::new(
                         address,
+                        push_value.app_name.clone(),
+                        push_value.stream_name.clone(),
+                        push_value.tls.unwrap_or(false),
                         stream_hub.get_client_event_consumer(),
                         producer.clone(),
                     );
@@ -321,7 +324,6 @@ impl Service {
     }
 
     async fn start_hls(&mut self, stream_hub: &mut StreamsHub) -> Result<()> {
-
         if let Some(hls_cfg_value) = &self.cfg.hls {
             if !hls_cfg_value.enabled {
                 return Ok(());
@@ -329,11 +331,8 @@ impl Service {
 
             let event_producer = stream_hub.get_hub_event_sender();
             let cient_event_consumer = stream_hub.get_client_event_consumer();
-            let mut hls_remuxer = HlsRemuxer::new(
-                cient_event_consumer,
-                event_producer,
-                self.cfg.hls.clone(),
-            );
+            let mut hls_remuxer =
+                HlsRemuxer::new(cient_event_consumer, event_producer, self.cfg.hls.clone());
 
             tokio::spawn(async move {
                 if let Err(err) = hls_remuxer.run().await {

@@ -80,6 +80,8 @@ pub struct ClientSession {
     stream_name: String,
     state: ClientSessionState,
     client_type: ClientSessionType,
+    //true when the underlying io is TLS (rtmps), used to build the tc_url scheme
+    use_tls: bool,
     sub_app_name: Option<String>,
     sub_stream_name: Option<String>,
     /*configure how many gops will be cached.*/
@@ -104,7 +106,33 @@ impl ClientSession {
         };
 
         let tcp_io: Box<dyn TNetIO + Send + Sync> = Box::new(TcpIO::new(stream));
-        let net_io = Arc::new(Mutex::new(tcp_io));
+
+        Self::new_with_io(
+            tcp_io,
+            remote_addr,
+            false,
+            client_type,
+            raw_domain_name,
+            app_name,
+            raw_stream_name,
+            event_producer,
+            gop_num,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_with_io(
+        io: Box<dyn TNetIO + Send + Sync>,
+        remote_addr: Option<std::net::SocketAddr>,
+        use_tls: bool,
+        client_type: ClientSessionType,
+        raw_domain_name: String,
+        app_name: String,
+        raw_stream_name: String,
+        event_producer: StreamHubEventSender,
+        gop_num: usize,
+    ) -> Self {
+        let net_io = Arc::new(Mutex::new(io));
 
         let packetizer = if client_type == ClientSessionType::Push {
             Some(ChunkPacketizer::new(Arc::clone(&net_io)))
@@ -127,13 +155,14 @@ impl ClientSession {
             stream_name,
             state: ClientSessionState::Handshake,
             client_type,
+            use_tls,
             sub_app_name: None,
             sub_stream_name: None,
             gop_num,
         }
     }
-    
-    pub fn set_timeout(&mut self, timeout: Duration){
+
+    pub fn set_timeout(&mut self, timeout: Duration) {
         self.timeout = Some(timeout)
     }
 
@@ -341,7 +370,8 @@ impl ClientSession {
         let mut properties = ConnectProperties::new_none();
 
         let url = format!(
-            "rtmp://{domain_name}/{app_name}",
+            "{scheme}://{domain_name}/{app_name}",
+            scheme = if self.use_tls { "rtmps" } else { "rtmp" },
             domain_name = self.raw_domain_name,
             app_name = self.app_name
         );
