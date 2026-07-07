@@ -524,7 +524,7 @@ impl StreamsHub {
         notifier: Option<Arc<dyn Notifier>>,
         event_producer: StreamHubEventSender,
         event_consumer: StreamHubEventReceiver,
-        ) -> Self {
+    ) -> Self {
         let (client_producer, _) = broadcast::channel(100);
 
         Self {
@@ -777,10 +777,13 @@ impl StreamsHub {
                         log::error!("event_loop request error: {}", err);
                     }
                 }
-                StreamHubEvent::OnHls { identifier: _ , segment: _ } => {
+                StreamHubEvent::OnHls {
+                    identifier: _,
+                    segment: _,
+                } => {
                     if let Some(notifier) = &self.notifier {
                         notifier.on_hls_notify(&message).await;
-                    } 
+                    }
                 }
             }
         }
@@ -1089,6 +1092,20 @@ impl StreamsHub {
                 })?;
                 self.streams.remove(identifier);
                 log::info!("unpublish remove stream, stream identifier: {}", identifier);
+
+                //mirror the Publish broadcast so relay push clients can stop
+                //reconnecting to their remote servers
+                if self.rtmp_push_enabled || self.hls_enabled || self.rtmp_remuxer_enabled {
+                    let client_event = BroadcastEvent::UnPublish {
+                        identifier: identifier.clone(),
+                    };
+                    if self.client_event_sender.send(client_event).is_err() {
+                        log::warn!(
+                            "unpublish: send UnPublish broadcast error, identifier: {}",
+                            identifier
+                        );
+                    }
+                }
             }
             None => {
                 return Err(StreamHubError {

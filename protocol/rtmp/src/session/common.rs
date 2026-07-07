@@ -365,11 +365,19 @@ impl Common {
         let statistic_data_sender: Option<StatisticDataSender> = result.1;
 
         if let Some(sender) = &statistic_data_sender {
+            //report the same sub_type as get_subscriber_info: a client session
+            //subscribing is a relay push, not a remote player pulling
+            let sub_type = match self.session_type {
+                SessionType::Client => SubscribeType::RtmpRelay,
+                SessionType::Server => SubscribeType::RtmpPull,
+            };
             let statistic_subscriber = StatisticData::Subscriber {
                 id: self.session_id,
-                remote_addr: self.remote_addr.unwrap().to_string(),
+                remote_addr: self
+                    .remote_addr
+                    .map_or_else(|| String::from("unknown"), |addr| addr.to_string()),
                 start_time: chrono::Local::now(),
-                sub_type: SubscribeType::RtmpPull,
+                sub_type,
             };
             if let Err(err) = sender.send(statistic_subscriber) {
                 log::error!("send statistic_subscriber err: {}", err);

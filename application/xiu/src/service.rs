@@ -21,8 +21,10 @@ use {
     tokio,
     tokio::sync::mpsc,
     xrtsp::rtsp::RtspServer,
-    xwebrtc::webrtc::WebRTCServer,
 };
+
+#[cfg(feature = "webrtc")]
+use xwebrtc::webrtc::WebRTCServer;
 
 pub struct Service {
     cfg: Config,
@@ -84,6 +86,7 @@ impl Service {
         self.start_hls(&mut stream_hub).await?;
         self.start_rtmp(&mut stream_hub).await?;
         self.start_rtsp(&mut stream_hub).await?;
+        #[cfg(feature = "webrtc")]
         self.start_webrtc(&mut stream_hub).await?;
         self.start_http_api_server(&mut stream_hub).await?;
         self.start_rtmp_remuxer(&mut stream_hub).await?;
@@ -277,6 +280,7 @@ impl Service {
         Ok(())
     }
 
+    #[cfg(feature = "webrtc")]
     async fn start_webrtc(&mut self, stream_hub: &mut StreamsHub) -> Result<()> {
         let webrtc_cfg = &self.cfg.webrtc;
 
