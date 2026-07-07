@@ -578,6 +578,7 @@ impl TStreamHandler for RtmpStreamHandler {
             }
             match sub_type {
                 SubscribeType::RtmpPull
+                | SubscribeType::RtmpRelay
                 | SubscribeType::RtmpRemux2HttpFlv
                 | SubscribeType::RtmpRemux2Hls => {
                     if let Some(gops_data) = cache.get_gops_data() {

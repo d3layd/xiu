@@ -54,21 +54,15 @@ impl PushClient {
                         stream_name,
                     } = identifier
                     {
-                        let push_app_name =
-                            self.app_name.clone().unwrap_or_else(|| app_name.clone());
-                        let push_stream_name = self
-                            .stream_name
-                            .clone()
-                            .unwrap_or_else(|| stream_name.clone());
                         log::info!(
                             "publish app_name: {} stream_name: {} address: {}",
-                            push_app_name,
-                            push_stream_name,
+                            app_name.clone(),
+                            stream_name.clone(),
                             self.address.clone()
                         );
                         //a failed connect to one push target must not kill this
                         //push client, only skip this publish event
-                        if let Err(err) = self.push_stream(push_app_name, push_stream_name).await {
+                        if let Err(err) = self.push_stream(app_name, stream_name).await {
                             log::error!("push client connect to {} error: {}", self.address, err);
                         }
                     }
@@ -82,6 +76,15 @@ impl PushClient {
     }
 
     async fn push_stream(&self, app_name: String, stream_name: String) -> Result<(), ClientError> {
+        //publish to the remote server under the configured override names (if
+        //any), but keep subscribing from the local stream hub under the
+        //original names the stream was published with
+        let push_app_name = self.app_name.clone().unwrap_or_else(|| app_name.clone());
+        let push_stream_name = self
+            .stream_name
+            .clone()
+            .unwrap_or_else(|| stream_name.clone());
+
         let stream = TcpStream::connect(self.address.clone()).await?;
 
         let mut client_session = if self.tls {
@@ -101,8 +104,8 @@ impl PushClient {
                 true,
                 ClientSessionType::Push,
                 self.address.clone(),
-                app_name,
-                stream_name,
+                push_app_name,
+                push_stream_name,
                 self.channel_event_producer.clone(),
                 0,
             )
@@ -111,12 +114,13 @@ impl PushClient {
                 stream,
                 ClientSessionType::Push,
                 self.address.clone(),
-                app_name,
-                stream_name,
+                push_app_name,
+                push_stream_name,
                 self.channel_event_producer.clone(),
                 0,
             )
         };
+        client_session.subscribe(app_name, stream_name);
 
         tokio::spawn(async move {
             if let Err(err) = client_session.run().await {
