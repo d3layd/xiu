@@ -431,7 +431,7 @@ impl StreamDataTransceiver {
                             let statistic_data = if let Some(uid) = uuid {
                                 statistics_data.lock().await.query_by_uuid(uid)
                             } else {
-                                log::info!("api2:  stream identifier: {:?}", statistics_data);
+                                log::trace!("api statistics: {:?}", statistics_data);
                                 statistics_data.lock().await.clone()
                             };
 

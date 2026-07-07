@@ -20,6 +20,11 @@ pub const STREAM_ID: f64 = 1.0;
 
 pub const TRANSACTION_ID_CONNECT: u8 = 1;
 pub const TRANSACTION_ID_CREATE_STREAM: u8 = 2;
+//releaseStream/FCPublish need transaction ids distinct from connect and
+//createStream: servers reply _result to them, and a reused id makes those
+//replies dispatch to the wrong handler
+pub const TRANSACTION_ID_RELEASE_STREAM: u8 = 3;
+pub const TRANSACTION_ID_FC_PUBLISH: u8 = 4;
 
 //pub mod
 pub const RTMP_LEVEL_WARNING: &str = "warning";

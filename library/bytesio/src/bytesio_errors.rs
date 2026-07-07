@@ -10,7 +10,7 @@ pub enum BytesIOErrorValue {
     NotEnoughBytes,
     #[fail(display = "empty stream")]
     EmptyStream,
-    #[fail(display = "io error")]
+    #[fail(display = "io error: {}", _0)]
     IOError(io::Error),
     #[fail(display = "time out error")]
     TimeoutError(tokio::time::error::Elapsed),

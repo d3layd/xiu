@@ -18,12 +18,12 @@ impl fmt::Display for ClientError {
 
 #[derive(Debug, Fail)]
 pub enum PushClientErrorValue {
-    #[fail(display = "receive error")]
+    #[fail(display = "receive error: {}", _0)]
     ReceiveError(RecvError),
 
     #[fail(display = "send error")]
     SendError,
-    #[fail(display = "io error")]
+    #[fail(display = "io error: {}", _0)]
     IOError(Error),
 }
 

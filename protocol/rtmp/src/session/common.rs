@@ -55,6 +55,9 @@ pub struct Common {
     pub stream_handler: Arc<RtmpStreamHandler>,
     /* now used for subscriber session */
     statistic_data_sender: Option<StatisticDataSender>,
+    /*message stream id that av data is sent on; client push sessions set it
+    to the id returned by createStream, server sessions keep 0*/
+    msg_stream_id: u32,
 }
 
 impl Common {
@@ -81,7 +84,12 @@ impl Common {
             stream_handler: Arc::new(RtmpStreamHandler::new()),
             statistic_data_sender: None,
             //cache: None,
+            msg_stream_id: 0,
         }
+    }
+
+    pub fn set_msg_stream_id(&mut self, msg_stream_id: u32) {
+        self.msg_stream_id = msg_stream_id;
     }
     pub async fn send_channel_data(&mut self) -> Result<(), SessionError> {
         let mut retry_times = 0;
@@ -149,7 +157,7 @@ impl Common {
             timestamp,
             data.len() as u32,
             msg_type_id::AUDIO,
-            0,
+            self.msg_stream_id,
             data,
         );
 
@@ -167,7 +175,7 @@ impl Common {
             timestamp,
             data.len() as u32,
             msg_type_id::VIDEO,
-            0,
+            self.msg_stream_id,
             data,
         );
 
@@ -189,7 +197,7 @@ impl Common {
             timestamp,
             data.len() as u32,
             msg_type_id::DATA_AMF0,
-            0,
+            self.msg_stream_id,
             data,
         );
 
