@@ -55,6 +55,9 @@ pub struct Common {
     pub stream_handler: Arc<RtmpStreamHandler>,
     /* now used for subscriber session */
     statistic_data_sender: Option<StatisticDataSender>,
+    /*message stream id that av data is sent on; client push sessions set it
+    to the id returned by createStream, server sessions keep 0*/
+    msg_stream_id: u32,
 }
 
 impl Common {
@@ -81,7 +84,12 @@ impl Common {
             stream_handler: Arc::new(RtmpStreamHandler::new()),
             statistic_data_sender: None,
             //cache: None,
+            msg_stream_id: 0,
         }
+    }
+
+    pub fn set_msg_stream_id(&mut self, msg_stream_id: u32) {
+        self.msg_stream_id = msg_stream_id;
     }
     pub async fn send_channel_data(&mut self) -> Result<(), SessionError> {
         let mut retry_times = 0;
@@ -149,7 +157,7 @@ impl Common {
             timestamp,
             data.len() as u32,
             msg_type_id::AUDIO,
-            0,
+            self.msg_stream_id,
             data,
         );
 
@@ -167,7 +175,7 @@ impl Common {
             timestamp,
             data.len() as u32,
             msg_type_id::VIDEO,
-            0,
+            self.msg_stream_id,
             data,
         );
 
@@ -189,7 +197,7 @@ impl Common {
             timestamp,
             data.len() as u32,
             msg_type_id::DATA_AMF0,
-            0,
+            self.msg_stream_id,
             data,
         );
 
@@ -365,11 +373,19 @@ impl Common {
         let statistic_data_sender: Option<StatisticDataSender> = result.1;
 
         if let Some(sender) = &statistic_data_sender {
+            //report the same sub_type as get_subscriber_info: a client session
+            //subscribing is a relay push, not a remote player pulling
+            let sub_type = match self.session_type {
+                SessionType::Client => SubscribeType::RtmpRelay,
+                SessionType::Server => SubscribeType::RtmpPull,
+            };
             let statistic_subscriber = StatisticData::Subscriber {
                 id: self.session_id,
-                remote_addr: self.remote_addr.unwrap().to_string(),
+                remote_addr: self
+                    .remote_addr
+                    .map_or_else(|| String::from("unknown"), |addr| addr.to_string()),
                 start_time: chrono::Local::now(),
-                sub_type: SubscribeType::RtmpPull,
+                sub_type,
             };
             if let Err(err) = sender.send(statistic_subscriber) {
                 log::error!("send statistic_subscriber err: {}", err);
@@ -578,6 +594,7 @@ impl TStreamHandler for RtmpStreamHandler {
             }
             match sub_type {
                 SubscribeType::RtmpPull
+                | SubscribeType::RtmpRelay
                 | SubscribeType::RtmpRemux2HttpFlv
                 | SubscribeType::RtmpRemux2Hls => {
                     if let Some(gops_data) = cache.get_gops_data() {

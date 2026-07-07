@@ -80,6 +80,10 @@ pub struct ClientSession {
     stream_name: String,
     state: ClientSessionState,
     client_type: ClientSessionType,
+    //true when the underlying io is TLS (rtmps), used to build the tc_url scheme
+    use_tls: bool,
+    //message stream id returned by createStream; publish and av data go on it
+    msg_stream_id: u32,
     sub_app_name: Option<String>,
     sub_stream_name: Option<String>,
     /*configure how many gops will be cached.*/
@@ -104,7 +108,33 @@ impl ClientSession {
         };
 
         let tcp_io: Box<dyn TNetIO + Send + Sync> = Box::new(TcpIO::new(stream));
-        let net_io = Arc::new(Mutex::new(tcp_io));
+
+        Self::new_with_io(
+            tcp_io,
+            remote_addr,
+            false,
+            client_type,
+            raw_domain_name,
+            app_name,
+            raw_stream_name,
+            event_producer,
+            gop_num,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_with_io(
+        io: Box<dyn TNetIO + Send + Sync>,
+        remote_addr: Option<std::net::SocketAddr>,
+        use_tls: bool,
+        client_type: ClientSessionType,
+        raw_domain_name: String,
+        app_name: String,
+        raw_stream_name: String,
+        event_producer: StreamHubEventSender,
+        gop_num: usize,
+    ) -> Self {
+        let net_io = Arc::new(Mutex::new(io));
 
         let packetizer = if client_type == ClientSessionType::Push {
             Some(ChunkPacketizer::new(Arc::clone(&net_io)))
@@ -127,13 +157,15 @@ impl ClientSession {
             stream_name,
             state: ClientSessionState::Handshake,
             client_type,
+            use_tls,
+            msg_stream_id: define::STREAM_ID as u32,
             sub_app_name: None,
             sub_stream_name: None,
             gop_num,
         }
     }
-    
-    pub fn set_timeout(&mut self, timeout: Duration){
+
+    pub fn set_timeout(&mut self, timeout: Duration) {
         self.timeout = Some(timeout)
     }
 
@@ -283,7 +315,6 @@ impl ClientSession {
         command_object: &Amf0ValueType,
         others: &mut Vec<Amf0ValueType>,
     ) -> Result<(), SessionError> {
-        log::info!("[C <- S] on_amf0_command_message...");
         let empty_cmd_name = &String::new();
         let cmd_name = match command_name {
             Amf0ValueType::UTF8String(str) => str,
@@ -295,6 +326,12 @@ impl ClientSession {
             _ => 0,
         };
 
+        log::info!(
+            "[C <- S] on_amf0_command_message: {} txid: {} {:?}",
+            cmd_name,
+            transaction_id,
+            others
+        );
         let empty_cmd_obj: IndexMap<String, Amf0ValueType> = IndexMap::new();
         let _ = match command_object {
             Amf0ValueType::Object(obj) => obj,
@@ -310,6 +347,21 @@ impl ClientSession {
                 }
                 define::TRANSACTION_ID_CREATE_STREAM => {
                     log::info!("[C <- S] on_result_create_stream...");
+                    //the server returns the message stream id that publish/play
+                    //and all subsequent av data must be sent on; strict servers
+                    //(e.g. Twitch) drop the session when it is wrong
+                    let msg_stream_id = others
+                        .iter()
+                        .find_map(|v| {
+                            if let Amf0ValueType::Number(n) = v {
+                                Some(*n as u32)
+                            } else {
+                                None
+                            }
+                        })
+                        .unwrap_or(define::STREAM_ID as u32);
+                    self.msg_stream_id = msg_stream_id;
+                    self.common.set_msg_stream_id(msg_stream_id);
                     self.on_result_create_stream()?;
                 }
                 _ => {}
@@ -341,7 +393,8 @@ impl ClientSession {
         let mut properties = ConnectProperties::new_none();
 
         let url = format!(
-            "rtmp://{domain_name}/{app_name}",
+            "{scheme}://{domain_name}/{app_name}",
+            scheme = if self.use_tls { "rtmps" } else { "rtmp" },
             domain_name = self.raw_domain_name,
             app_name = self.app_name
         );
@@ -400,7 +453,7 @@ impl ClientSession {
     ) -> Result<(), SessionError> {
         let mut netstream = NetStreamWriter::new(Arc::clone(&self.io));
         netstream
-            .write_publish(transaction_id, stream_name, stream_type)
+            .write_publish(transaction_id, stream_name, stream_type, self.msg_stream_id)
             .await?;
 
         Ok(())
@@ -460,16 +513,18 @@ impl ClientSession {
     }
 
     pub async fn on_result_connect(&mut self) -> Result<(), SessionError> {
-        let mut controlmessage =
-            ProtocolControlMessagesWriter::new(AsyncBytesWriter::new(self.io.clone()));
-        controlmessage.write_acknowledgement(3107).await?;
-
         let mut netstream = NetStreamWriter::new(Arc::clone(&self.io));
         netstream
-            .write_release_stream(&(define::TRANSACTION_ID_CONNECT as f64), &self.stream_name)
+            .write_release_stream(
+                &(define::TRANSACTION_ID_RELEASE_STREAM as f64),
+                &self.stream_name,
+            )
             .await?;
         netstream
-            .write_fcpublish(&(define::TRANSACTION_ID_CONNECT as f64), &self.stream_name)
+            .write_fcpublish(
+                &(define::TRANSACTION_ID_FC_PUBLISH as f64),
+                &self.stream_name,
+            )
             .await?;
 
         self.state = ClientSessionState::CreateStream;

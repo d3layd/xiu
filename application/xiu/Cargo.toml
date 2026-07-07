@@ -29,13 +29,17 @@ commonlib = { path = "../../library/common/" }
 config = { path = "../../library/config/" }
 rtmp = { path = "../../protocol/rtmp/" }
 xrtsp = { path = "../../protocol/rtsp/" }
-xwebrtc = { path = "../../protocol/webrtc/" }
+xwebrtc = { path = "../../protocol/webrtc/", optional = true }
 httpflv = { path = "../../protocol/httpflv/" }
 hls = { path = "../../protocol/hls/" }
 
 [features]
-default = ["std"]
+default = ["std", "webrtc"]
 std = ["serde"]
+#webrtc(whip/whep) support pulls in native fdk-aac/opus builds; disable with
+#--no-default-features --features std for targets where those don't build
+#(e.g. mingw cross compile)
+webrtc = ["dep:xwebrtc"]
 
 [dependencies.tokio]
 version = "1.49.0"

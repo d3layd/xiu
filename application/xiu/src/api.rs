@@ -298,7 +298,19 @@ pub async fn run(producer: StreamHubEventSender, port: usize) {
         .route("/api/start_relay_stream", post(start_relay_stream))
         .route("/api/stop_relay_stream", post(stop_relay_stream));
 
+    let listener = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port as u16)).await
+    {
+        Ok(listener) => listener,
+        Err(err) => {
+            log::error!(
+                "Http api server cannot listen on port {port}: {err}; \
+                 the api is disabled, set another port under [httpapi] in the config"
+            );
+            return;
+        }
+    };
     log::info!("Http api server listening on http://0.0.0.0:{}", port);
-    let listener = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port as u16)).await.unwrap();
-    axum::serve(listener, app).await.unwrap();
+    if let Err(err) = axum::serve(listener, app).await {
+        log::error!("Http api server error: {err}");
+    }
 }

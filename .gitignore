@@ -8,3 +8,6 @@
 debug/
 target/
 .vscode/
+
+# real multistream config contains stream keys, keep it out of the repo
+confs/multistream/multistream.toml

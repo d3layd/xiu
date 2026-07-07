@@ -46,6 +46,8 @@ impl Amf0Reader {
             amf0_markers::STRING => self.read_string(),
             amf0_markers::OBJECT => self.read_object(),
             amf0_markers::NULL => self.read_null(),
+            //e.g. Facebook Live replies to releaseStream with an undefined value
+            amf0_markers::UNDEFINED => self.read_null(),
             amf0_markers::ECMA_ARRAY => self.read_ecma_array(),
             amf0_markers::LONG_STRING => self.read_long_string(),
             amf0_markers::STRICT_ARRAY => self.read_strict_array(),
@@ -165,7 +167,7 @@ impl Amf0Reader {
             let val = self.read_any()?;
             properties.push(val);
         }
-         
+
         Ok(Amf0ValueType::StrictArray(properties))
     }
 
@@ -389,11 +391,13 @@ mod tests {
         // Format: [0x0a, length_bytes, element1_marker, element1_data, element2_marker, element2_data, ...]
         // This test includes: Number(42.0), String("hello"), Null
         let data: [u8; 23] = [
-            0x0a,                                          // STRICT_ARRAY marker
-            0x00, 0x00, 0x00, 0x03,                        // length = 3
-            0x00, 0x40, 0x45, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // NUMBER marker + 42.0 (1+8 bytes)
-            0x02, 0x00, 0x05, 0x68, 0x65, 0x6c, 0x6c, 0x6f, // STRING marker + "hello" (1+2+5 bytes)
-            0x05,                                          // NULL marker
+            0x0a, // STRICT_ARRAY marker
+            0x00, 0x00, 0x00, 0x03, // length = 3
+            0x00, 0x40, 0x45, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, // NUMBER marker + 42.0 (1+8 bytes)
+            0x02, 0x00, 0x05, 0x68, 0x65, 0x6c, 0x6c,
+            0x6f, // STRING marker + "hello" (1+2+5 bytes)
+            0x05, // NULL marker
         ];
 
         let mut bytes_reader = BytesReader::new(BytesMut::new());

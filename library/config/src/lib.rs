@@ -121,6 +121,12 @@ pub struct RtmpPushConfig {
     pub enabled: bool,
     pub address: String,
     pub port: usize,
+    //override the app name of the relayed stream (e.g. "app" for Twitch, "live2" for YouTube)
+    pub app_name: Option<String>,
+    //override the stream name of the relayed stream (the platform's stream key)
+    pub stream_name: Option<String>,
+    //use rtmps (TLS) for this push target, required by e.g. Facebook Live
+    pub tls: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, Clone)]

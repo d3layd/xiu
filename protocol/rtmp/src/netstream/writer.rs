@@ -13,17 +13,21 @@ use {
 
 pub struct NetStreamWriter {
     amf0_writer: Amf0Writer,
-    packetizer: ChunkPacketizer,
+    io: Arc<Mutex<Box<dyn TNetIO + Send + Sync>>>,
 }
 
 impl NetStreamWriter {
     pub fn new(io: Arc<Mutex<Box<dyn TNetIO + Send + Sync>>>) -> Self {
         Self {
             amf0_writer: Amf0Writer::new(),
-            packetizer: ChunkPacketizer::new(io),
+            io,
         }
     }
     async fn write_chunk(&mut self, msg_stream_id: u32) -> Result<(), NetStreamError> {
+        //use a fresh packetizer per command so every command message is sent
+        //as an uncompressed TYPE_0 chunk; some ingests (Facebook) close the
+        //connection on header-compressed command chunks
+        let mut packetizer = ChunkPacketizer::new(Arc::clone(&self.io));
         let data = self.amf0_writer.extract_current_bytes();
 
         let mut chunk_info = ChunkInfo::new(
@@ -36,7 +40,7 @@ impl NetStreamWriter {
             data,
         );
 
-        self.packetizer.write_chunk(&mut chunk_info).await?;
+        packetizer.write_chunk(&mut chunk_info).await?;
         Ok(())
     }
     pub async fn write_play(
@@ -145,6 +149,7 @@ impl NetStreamWriter {
         transaction_id: &f64,
         stream_name: &String,
         stream_type: &String,
+        msg_stream_id: u32,
     ) -> Result<(), NetStreamError> {
         self.amf0_writer.write_string(&String::from("publish"))?;
         self.amf0_writer.write_number(transaction_id)?;
@@ -152,7 +157,9 @@ impl NetStreamWriter {
         self.amf0_writer.write_string(stream_name)?;
         self.amf0_writer.write_string(stream_type)?;
 
-        self.write_chunk(0).await
+        //publish is a NetStream command: it must be sent on the message
+        //stream id returned by createStream, not on stream 0
+        self.write_chunk(msg_stream_id).await
     }
     #[allow(dead_code)]
     async fn write_seek(&mut self, transaction_id: &f64, ms: &f64) -> Result<(), NetStreamError> {

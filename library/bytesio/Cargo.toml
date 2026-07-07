@@ -19,6 +19,9 @@ futures = "0.3.32"
 tokio-stream = { version = "0.1" }
 log = "0.4"
 async-trait = "0.1.89"
+#ring provider (instead of default aws-lc-rs) keeps cross compilation toolchain-free
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+webpki-roots = "0.26"
 
 [dependencies.tokio]
 version = "1.49.0"
